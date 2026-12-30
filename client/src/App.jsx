@@ -1,122 +1,106 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useCallback, useEffect, useState } from "react";
+import * as api from "./api/incidents";
+import Stats from "./components/Stats";
+import IncidentForm from "./components/IncidentForm";
+import IncidentList from "./components/IncidentList";
 
-function App() {
-  const [count, setCount] = useState(0)
+export default function App() {
+  const [incidents, setIncidents] = useState([]);
+  const [stats, setStats] = useState(null);
+  const [filters, setFilters] = useState({ status: "", severity: "" });
+  const [editing, setEditing] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const loadData = useCallback(async () => {
+    try {
+      const [list, summary] = await Promise.all([
+        api.getIncidents(filters),
+        api.getStats(),
+      ]);
+      setIncidents(list);
+      setStats(summary);
+      setError("");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [filters]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  // Run a change, then refresh the screen
+  const runAction = async (action) => {
+    try {
+      await action();
+      await loadData();
+      return true;
+    } catch (err) {
+      setError(err.message);
+      return false;
+    }
+  };
+
+  const handleSave = async (form) => {
+    const saved = await runAction(() =>
+      editing ? api.updateIncident(editing._id, form) : api.createIncident(form)
+    );
+    if (saved) setEditing(null);
+    return saved;
+  };
+
+  const handleStatusChange = (id, status) =>
+    runAction(() => api.updateIncident(id, { status }));
+
+  const handleDelete = (id) => {
+    if (window.confirm("Delete this incident?")) {
+      runAction(() => api.deleteIncident(id));
+      if (editing?._id === id) setEditing(null);
+    }
+  };
+
+  const handleFilter = (e) => setFilters({ ...filters, [e.target.name]: e.target.value });
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <main>
+      <h1>DevOps Incident Tracker</h1>
+      {error && <p className="error" role="alert">{error}</p>}
+      <Stats stats={stats} />
 
-      <div className="ticks"></div>
+      <IncidentForm
+        key={editing?._id ?? "new"}
+        editing={editing}
+        onSave={handleSave}
+        onCancel={() => setEditing(null)}
+      />
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+      <div className="actions">
+        <select name="status" aria-label="Filter by status" value={filters.status} onChange={handleFilter}>
+          <option value="">All statuses</option>
+          <option>Open</option>
+          <option>In Progress</option>
+          <option>Resolved</option>
+        </select>
+        <select name="severity" aria-label="Filter by severity" value={filters.severity} onChange={handleFilter}>
+          <option value="">All severities</option>
+          <option>Low</option>
+          <option>Medium</option>
+          <option>High</option>
+          <option>Critical</option>
+        </select>
+      </div>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+      {loading ? <p>Loading...</p> : (
+        <IncidentList
+          incidents={incidents}
+          onStatusChange={handleStatusChange}
+          onEdit={setEditing}
+          onDelete={handleDelete}
+        />
+      )}
+    </main>
+  );
 }
-
-export default App
